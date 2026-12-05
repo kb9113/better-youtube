@@ -596,7 +596,7 @@ function card(v) {
           ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
         </div>
       </a>
-      ${hasChannel(v.channelId) ? '' : addChannelButton(v, 'link add-chan', '+ Add to my channels')}
+      ${channelToggleButton(v, 'link add-chan', '+ Add to my channels', '− Remove from my channels')}
     </div>`;
 }
 
@@ -604,9 +604,19 @@ function hasChannel(id) {
   return state.channels.some(c => c.id === id);
 }
 
-function addChannelButton(v, cls, label) {
+// One button that adds the video's channel, or removes it if it's already in the list.
+function channelToggleButton(v, cls, addLabel, removeLabel) {
   if (!v.channelId) return '';
-  return `<button type="button" class="${cls}" data-add-channel="${esc(v.channelId)}" data-channel-title="${esc(v.channelTitle || '')}">${esc(label)}</button>`;
+  const have = hasChannel(v.channelId);
+  return `<button type="button" class="${cls}${have ? ' remove-chan' : ''}" data-toggle-channel="${esc(v.channelId)}" data-channel-title="${esc(v.channelTitle || '')}">${esc(have ? removeLabel : addLabel)}</button>`;
+}
+
+function removeChannel(id) {
+  const before = state.channels.length;
+  state.channels = state.channels.filter(c => c.id !== id);
+  if (state.channelFilter === id) state.channelFilter = '';
+  saveChannels();
+  return state.channels.length < before;
 }
 
 async function addChannelFromVideo(id, title) {
@@ -790,9 +800,7 @@ function renderChannels(main, actions) {
   };
   $$('.remove', main).forEach(b => {
     b.onclick = () => {
-      state.channels = state.channels.filter(c => c.id !== b.dataset.id);
-      if (state.channelFilter === b.dataset.id) state.channelFilter = '';
-      saveChannels();
+      removeChannel(b.dataset.id);
       render();
     };
   });
@@ -1003,11 +1011,7 @@ function infoHtml(v, error) {
     <div class="watch-actions">
       <button class="btn secondary small" id="toggle-watched">${watched ? 'Mark as unwatched' : 'Mark as watched'}</button>
       <a class="btn secondary small" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">Open in YouTube</a>
-      ${v.channelId
-        ? hasChannel(v.channelId)
-          ? '<button class="btn secondary small" disabled>✓ In my channels</button>'
-          : addChannelButton(v, 'btn secondary small', '+ Add channel')
-        : ''}
+      ${channelToggleButton(v, 'btn secondary small', '+ Add channel', '− Remove channel')}
     </div>
     ${error ? `<p class="hint error">${esc(error)}</p>` : ''}
     ${v.description ? `<details class="desc"><summary>Description</summary><div>${linkify(v.description)}</div></details>` : ''}
@@ -1105,18 +1109,26 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('a.card-link');
   if (a) { state.watchFromApp = true; return; }
 
-  const btn = e.target.closest('[data-add-channel]');
+  const btn = e.target.closest('[data-toggle-channel]');
   if (!btn || btn.disabled) return;
-  const id = btn.dataset.addChannel;
+  const id = btn.dataset.toggleChannel;
   const title = btn.dataset.channelTitle || findVideo(state.watchId)?.channelTitle || '';
-  btn.disabled = true;
-  btn.textContent = 'Adding…';
-  try {
-    const added = await addChannelFromVideo(id, title);
-    const name = state.channels.find(c => c.id === id)?.title || title || 'Channel';
-    toast(added ? `Added ${name}. Refresh your feed to see its videos.` : `${name} is already in your channels.`, 'info', 5000);
-  } catch (err) {
-    toast(friendly(err), 'error', 6000);
+
+  if (hasChannel(id)) {
+    const name = state.channels.find(c => c.id === id)?.title || title || 'this channel';
+    if (!confirm(`Remove ${name} from your channels? Its videos will disappear from your feed.`)) return;
+    removeChannel(id);
+    toast(`Removed ${name}.`);
+  } else {
+    btn.disabled = true;
+    btn.textContent = 'Adding…';
+    try {
+      const added = await addChannelFromVideo(id, title);
+      const name = state.channels.find(c => c.id === id)?.title || title || 'Channel';
+      toast(added ? `Added ${name}. Refresh your feed to see its videos.` : `${name} is already in your channels.`, 'info', 5000);
+    } catch (err) {
+      toast(friendly(err), 'error', 6000);
+    }
   }
   // Redraw the page underneath and, if open, the watch screen so the buttons update.
   render();
