@@ -414,15 +414,96 @@ async function importFile(file) {
   return { found: list.length, added: mergeChannels(list) };
 }
 
-function exportChannels() {
-  const blob = new Blob([JSON.stringify({ app: 'longform', exportedAt: new Date().toISOString(), channels: state.channels }, null, 2)], { type: 'application/json' });
+async function downloadJSON(filename, data) {
+  const text = JSON.stringify(data, null, 2);
+  // On iPhone the share sheet is the friendliest route (Save to Files, AirDrop, Messages…).
+  try {
+    const file = new File([text], filename, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      return;
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError') return; // user closed the share sheet
+    /* otherwise fall back to a plain download */
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'longform-channels.json';
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function exportChannels() {
+  return downloadJSON('longform-channels.json', { app: 'longform', exportedAt: new Date().toISOString(), channels: state.channels });
+}
+
+/* ---------- full backup (settings + channels + watched) ---------- */
+
+const BACKUP_VERSION = 1;
+
+function exportAllData() {
+  return downloadJSON(`longform-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+    app: 'longform',
+    kind: 'backup',
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    settings: state.settings,
+    channels: state.channels,
+    watched: [...state.watched],
+  });
+}
+
+// Only accept known settings with the right types; anything else keeps its current value.
+function sanitizeSettings(raw, current) {
+  const out = { ...current };
+  if (!raw || typeof raw !== 'object') return out;
+  const str = k => { if (typeof raw[k] === 'string') out[k] = raw[k].trim(); };
+  const num = (k, lo, hi, round) => {
+    const n = Number(raw[k]);
+    if (raw[k] !== '' && raw[k] != null && Number.isFinite(n)) out[k] = round ? Math.round(clamp(n, lo, hi)) : clamp(n, lo, hi);
+  };
+  str('apiKey');
+  str('clientId');
+  num('minMinutes', SHORTS_MAX_MIN, 600, false);
+  num('perChannel', 1, 50, true);
+  num('autoRefreshMin', 0, 1440, true);
+  if (typeof raw.hideWatched === 'boolean') out.hideWatched = raw.hideWatched;
+  return out;
+}
+
+async function importAllData(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { throw new Error('That file isn’t valid JSON.'); }
+  if (!data || typeof data !== 'object' || Array.isArray(data) || data.app !== 'longform') {
+    throw new Error('That doesn’t look like a Longform backup file.');
+  }
+  if (typeof data.version === 'number' && data.version > BACKUP_VERSION) {
+    throw new Error('That backup was made by a newer version of Longform. Update the app and try again.');
+  }
+
+  const hasSettings = data.settings && typeof data.settings === 'object';
+  if (hasSettings) {
+    state.settings = sanitizeSettings(data.settings, state.settings);
+    saveSettings();
+  }
+
+  let channelsAdded = 0;
+  if (Array.isArray(data.channels)) {
+    channelsAdded = mergeChannels(data.channels.filter(c => /^UC[\w-]{22}$/.test(c?.id || '')));
+  }
+
+  let watchedAdded = 0;
+  if (Array.isArray(data.watched)) {
+    const before = state.watched.size;
+    for (const id of data.watched) if (typeof id === 'string' && id) state.watched.add(id);
+    watchedAdded = state.watched.size - before;
+    saveWatched();
+  }
+
+  return { hasSettings, channelsAdded, watchedAdded };
 }
 
 /* ---------- Google sign-in (redirect flow, works in home-screen apps) ---------- */
@@ -747,6 +828,18 @@ function renderSettings(main, actions) {
       </div>
       <p class="hint">Your key, channels and history are stored only on this device. The home-screen app and Safari keep separate copies.</p>
     </section>
+
+    <section class="panel">
+      <h2>Move to another device</h2>
+      <div class="stack">
+        <button class="btn secondary" id="export-all">Export all data</button>
+        <label class="btn secondary file-btn">
+          Import data
+          <input type="file" id="import-all" accept=".json,application/json" hidden>
+        </label>
+      </div>
+      <p class="hint">Exports your settings, API key, channels and watched history as one JSON file. Importing replaces settings and adds any channels and watched videos you don’t already have. The file contains your API key, so only share it with yourself.</p>
+    </section>
   `;
 
   $('#settings-form', main).onsubmit = e => {
@@ -775,6 +868,21 @@ function renderSettings(main, actions) {
   };
   $('#clear-watched', main).onclick = () => { state.watched.clear(); saveWatched(); render(); toast('Watched history cleared.'); };
   $('#clear-feed', main).onclick = () => { state.feed = null; store.remove(KEYS.feed); toast('Cached feed cleared.'); };
+  $('#export-all', main).onclick = () => exportAllData().catch(err => toast(friendly(err), 'error', 6000));
+  $('#import-all', main).onchange = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const { hasSettings, channelsAdded, watchedAdded } = await importAllData(file);
+      const parts = [];
+      if (hasSettings) parts.push('settings restored');
+      parts.push(`${channelsAdded} new channel${channelsAdded === 1 ? '' : 's'}`);
+      parts.push(`${watchedAdded} watched video${watchedAdded === 1 ? '' : 's'}`);
+      toast(`Imported: ${parts.join(', ')}.`, 'info', 6000);
+    } catch (err) { toast(friendly(err), 'error', 6000); }
+    render();
+  };
 }
 
 function render() {
