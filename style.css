@@ -134,7 +134,9 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 @media (min-width: 900px) { .grid { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 1200px) { .grid { grid-template-columns: repeat(4, 1fr); } }
 
-.card { color: inherit; text-decoration: none; display: block; }
+.card { display: block; }
+.card-link { color: inherit; text-decoration: none; display: block; }
+.card .add-chan { padding: 4px 2px; font-size: 13px; text-align: left; }
 .card .thumb {
   position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius);
   overflow: hidden; background: var(--surface-2);

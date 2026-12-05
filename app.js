@@ -574,18 +574,40 @@ function card(v) {
     v.publishedAt ? ago(Date.parse(v.publishedAt)) : null,
   ].filter(Boolean).join(' · ');
   return `
-    <a class="card${watched ? ' watched' : ''}" href="#/watch/${esc(v.id)}" data-id="${esc(v.id)}">
-      <div class="thumb">
-        ${v.thumb ? `<img loading="lazy" src="${esc(v.thumb)}" alt="">` : ''}
-        <span class="dur">${fmtDuration(v.duration)}</span>
-        ${watched ? '<span class="seen">Watched</span>' : ''}
-      </div>
-      <div class="meta">
-        <div class="title">${esc(v.title)}</div>
-        <div class="sub">${esc(v.channelTitle)}</div>
-        ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
-      </div>
-    </a>`;
+    <div class="card${watched ? ' watched' : ''}">
+      <a class="card-link" href="#/watch/${esc(v.id)}" data-id="${esc(v.id)}">
+        <div class="thumb">
+          ${v.thumb ? `<img loading="lazy" src="${esc(v.thumb)}" alt="">` : ''}
+          <span class="dur">${fmtDuration(v.duration)}</span>
+          ${watched ? '<span class="seen">Watched</span>' : ''}
+        </div>
+        <div class="meta">
+          <div class="title">${esc(v.title)}</div>
+          <div class="sub">${esc(v.channelTitle)}</div>
+          ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
+        </div>
+      </a>
+      ${hasChannel(v.channelId) ? '' : addChannelButton(v, 'link add-chan', '+ Add to my channels')}
+    </div>`;
+}
+
+function hasChannel(id) {
+  return state.channels.some(c => c.id === id);
+}
+
+function addChannelButton(v, cls, label) {
+  if (!v.channelId) return '';
+  return `<button type="button" class="${cls}" data-add-channel="${esc(v.channelId)}" data-channel-title="${esc(v.channelTitle || '')}">${esc(label)}</button>`;
+}
+
+async function addChannelFromVideo(id, title) {
+  if (hasChannel(id)) return false;
+  let entry = { id, title: title || id, thumb: '' };
+  // Fetch the avatar so it shows in the Channels list (1 quota unit). Fine to skip on failure.
+  if (state.settings.apiKey) {
+    try { const [info] = await getChannels([id]); if (info) entry = info; } catch { /* keep basic entry */ }
+  }
+  return mergeChannels([entry]) > 0;
 }
 
 function emptyState(title, body, action = '') {
@@ -932,6 +954,11 @@ function infoHtml(v, error) {
     <div class="watch-actions">
       <button class="btn secondary small" id="toggle-watched">${watched ? 'Mark as unwatched' : 'Mark as watched'}</button>
       <a class="btn secondary small" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener">Open in YouTube</a>
+      ${v.channelId
+        ? hasChannel(v.channelId)
+          ? '<button class="btn secondary small" disabled>✓ In my channels</button>'
+          : addChannelButton(v, 'btn secondary small', '+ Add channel')
+        : ''}
     </div>
     ${error ? `<p class="hint error">${esc(error)}</p>` : ''}
     ${v.description ? `<details class="desc"><summary>Description</summary><div>${linkify(v.description)}</div></details>` : ''}
@@ -1025,9 +1052,27 @@ function route() {
   }
 }
 
-document.addEventListener('click', e => {
-  const a = e.target.closest('a.card');
-  if (a) state.watchFromApp = true;
+document.addEventListener('click', async e => {
+  const a = e.target.closest('a.card-link');
+  if (a) { state.watchFromApp = true; return; }
+
+  const btn = e.target.closest('[data-add-channel]');
+  if (!btn || btn.disabled) return;
+  const id = btn.dataset.addChannel;
+  const title = btn.dataset.channelTitle || findVideo(state.watchId)?.channelTitle || '';
+  btn.disabled = true;
+  btn.textContent = 'Adding…';
+  try {
+    const added = await addChannelFromVideo(id, title);
+    const name = state.channels.find(c => c.id === id)?.title || title || 'Channel';
+    toast(added ? `Added ${name}. Refresh your feed to see its videos.` : `${name} is already in your channels.`, 'info', 5000);
+  } catch (err) {
+    toast(friendly(err), 'error', 6000);
+  }
+  // Redraw the page underneath and, if open, the watch screen so the buttons update.
+  render();
+  const v = state.watchId && findVideo(state.watchId);
+  if (v && !$('#watch').hidden) { $('#watch-info').innerHTML = infoHtml(v); bindInfo(v); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#watch').hidden) closeWatch();
