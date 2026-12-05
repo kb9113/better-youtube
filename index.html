@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Longform">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <title>Longform</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="view-title">Longform</h1>
+    <div id="topbar-actions"></div>
+  </header>
+
+  <main id="main"></main>
+
+  <nav class="tabbar" aria-label="Sections">
+    <a href="#/feed" data-view="feed">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4zM4 11h16v2H4zM4 17h10v2H4z"/></svg>
+      <span>Feed</span>
+    </a>
+    <a href="#/search" data-view="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+      <span>Search</span>
+    </a>
+    <a href="#/channels" data-view="channels">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm8 0a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM1 20c0-3.3 3.1-6 7-6s7 2.7 7 6v1H1zm15.5-5.9c3.6.2 6.5 2.6 6.5 5.6v1h-6v-1c0-2.1-.9-4.1-2.4-5.5.6-.1 1.2-.1 1.9-.1z"/></svg>
+      <span>Channels</span>
+    </a>
+    <a href="#/settings" data-view="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v2H3zm15 0h3v2h-3zm-3-2h2v6h-2zM3 16h5v2H3zm9 0h9v2h-9zm-3-2h2v6H9z"/></svg>
+      <span>Settings</span>
+    </a>
+  </nav>
+
+  <div id="watch" class="watch" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
