@@ -129,8 +129,9 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .toggle { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--muted); font-size: 14px; }
 .toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
 
-.grid { display: grid; gap: 20px 16px; grid-template-columns: 1fr; }
-/* minmax(0, 1fr) keeps every column equal: plain 1fr lets a column grow to fit oversized content. */
+/* minmax(0, 1fr) everywhere: plain 1fr lets a column grow to fit its content, and Safari/Chrome measure the
+   2-line clamped titles as one long line, which pushed the grid wider than a phone screen. */
+.grid { display: grid; gap: 20px 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 900px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -152,7 +153,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .card .dur { right: 6px; }
 .card .seen { left: 6px; background: rgba(0, 0, 0, .6); font-weight: 500; }
 .card.watched .thumb img { opacity: .55; }
-.card .meta { padding: 8px 2px 0; overflow-wrap: anywhere; } /* long words/URLs wrap instead of overflowing */
+.card .meta { padding: 8px 2px 0; overflow-wrap: anywhere; word-break: break-word; } /* long words/URLs wrap; word-break is the fallback for iOS < 15.4 */
 .card .title {
   font-weight: 600; font-size: 15px; line-height: 1.3;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -162,7 +163,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 /* ---------- search ---------- */
 .searchbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
 .searchbar input { -webkit-appearance: none; appearance: none; }
-.search-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.search-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 
 /* ---------- panels (channels / settings) ---------- */
 .panel {
@@ -203,7 +204,7 @@ form#settings-form, form#settings-form ~ .panel { max-width: 720px; margin-left:
 /* ---------- watch overlay ---------- */
 .watch {
   position: fixed; inset: 0; z-index: 20; background: var(--bg);
-  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
   padding: var(--safe-top) var(--safe-right) calc(24px + var(--safe-bottom)) var(--safe-left);
 }
 .watch[hidden] { display: none; }
@@ -223,13 +224,13 @@ form#settings-form, form#settings-form ~ .panel { max-width: 720px; margin-left:
 .no-embed img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .3; }
 .no-embed > div { position: relative; padding: 16px; }
 .no-embed p { margin: 0 0 12px; }
-.watch-info { padding: 14px 16px; max-width: 1100px; margin: 0 auto; }
+.watch-info { padding: 14px 16px; max-width: 1100px; margin: 0 auto; overflow-wrap: anywhere; word-break: break-word; }
 .watch-title { font-size: 18px; margin: 0 0 6px; line-height: 1.3; }
 .watch-channel { font-weight: 600; }
 .watch-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .desc { background: var(--surface); border-radius: var(--radius); padding: 10px 14px; }
 .desc summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-.desc div { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; margin-top: 8px; }
+.desc div { white-space: pre-wrap; font-size: 14px; margin-top: 8px; }
 
 /* ---------- toast ---------- */
 .toast {
