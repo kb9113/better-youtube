@@ -444,8 +444,8 @@ function exportChannels() {
 
 const BACKUP_VERSION = 1;
 
-function exportAllData() {
-  return downloadJSON(`longform-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+function buildBackup() {
+  return {
     app: 'longform',
     kind: 'backup',
     version: BACKUP_VERSION,
@@ -453,7 +453,16 @@ function exportAllData() {
     settings: state.settings,
     channels: state.channels,
     watched: [...state.watched],
-  });
+  };
+}
+
+function exportAllData() {
+  return downloadJSON(`longform-backup-${new Date().toISOString().slice(0, 10)}.json`, buildBackup());
+}
+
+async function copyAllData() {
+  if (!navigator.clipboard?.writeText) throw new Error('This browser can’t copy to the clipboard. Use Export all data instead.');
+  await navigator.clipboard.writeText(JSON.stringify(buildBackup()));
 }
 
 // Only accept known settings with the right types; anything else keeps its current value.
@@ -474,11 +483,11 @@ function sanitizeSettings(raw, current) {
   return out;
 }
 
-async function importAllData(file) {
+function importAllData(text) {
   let data;
-  try { data = JSON.parse(await file.text()); } catch { throw new Error('That file isn’t valid JSON.'); }
+  try { data = JSON.parse(String(text).trim()); } catch { throw new Error('That isn’t valid Longform backup data (not JSON).'); }
   if (!data || typeof data !== 'object' || Array.isArray(data) || data.app !== 'longform') {
-    throw new Error('That doesn’t look like a Longform backup file.');
+    throw new Error('That doesn’t look like Longform backup data.');
   }
   if (typeof data.version === 'number' && data.version > BACKUP_VERSION) {
     throw new Error('That backup was made by a newer version of Longform. Update the app and try again.');
@@ -859,8 +868,15 @@ function renderSettings(main, actions) {
           Import data
           <input type="file" id="import-all" accept=".json,application/json" hidden>
         </label>
+        <button class="btn secondary" id="copy-all">Copy data to clipboard</button>
+        <button class="btn secondary" id="paste-all">Paste data from clipboard</button>
       </div>
-      <p class="hint">Exports your settings, API key, channels and watched history as one JSON file. Importing replaces settings and adds any channels and watched videos you don’t already have. The file contains your API key, so only share it with yourself.</p>
+      <details class="paste-box" id="paste-box">
+        <summary>Or paste it in by hand</summary>
+        <textarea id="paste-text" rows="6" placeholder='{"app":"longform", …}' autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button class="btn small" id="paste-import">Import pasted data</button>
+      </details>
+      <p class="hint">Exports your settings, API key, channels and watched history as JSON. Importing replaces settings and adds any channels and watched videos you don’t already have. The data contains your API key, so only share it with yourself.</p>
     </section>
   `;
 
@@ -891,19 +907,52 @@ function renderSettings(main, actions) {
   $('#clear-watched', main).onclick = () => { state.watched.clear(); saveWatched(); render(); toast('Watched history cleared.'); };
   $('#clear-feed', main).onclick = () => { state.feed = null; store.remove(KEYS.feed); toast('Cached feed cleared.'); };
   $('#export-all', main).onclick = () => exportAllData().catch(err => toast(friendly(err), 'error', 6000));
-  $('#import-all', main).onchange = async e => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  // Returns true on success so callers can decide whether to keep the paste box open.
+  const runImport = text => {
     try {
-      const { hasSettings, channelsAdded, watchedAdded } = await importAllData(file);
+      const { hasSettings, channelsAdded, watchedAdded } = importAllData(text);
       const parts = [];
       if (hasSettings) parts.push('settings restored');
       parts.push(`${channelsAdded} new channel${channelsAdded === 1 ? '' : 's'}`);
       parts.push(`${watchedAdded} watched video${watchedAdded === 1 ? '' : 's'}`);
       toast(`Imported: ${parts.join(', ')}.`, 'info', 6000);
-    } catch (err) { toast(friendly(err), 'error', 6000); }
-    render();
+      render();
+      return true;
+    } catch (err) { toast(friendly(err), 'error', 6000); return false; }
+  };
+  const openPasteBox = () => {
+    $('#paste-box', main).open = true;
+    $('#paste-text', main).focus();
+  };
+
+  $('#import-all', main).onchange = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    runImport(await file.text());
+  };
+  $('#copy-all', main).onclick = async () => {
+    try { await copyAllData(); toast('Copied. Open Longform on your other device and tap Paste data.'); }
+    catch (err) { toast(friendly(err), 'error', 6000); }
+  };
+  $('#paste-all', main).onclick = async () => {
+    // Browsers only allow this after a tap, and iPhone also asks you to confirm with a "Paste" bubble.
+    let text;
+    try {
+      if (!navigator.clipboard?.readText) throw new Error('unsupported');
+      text = await navigator.clipboard.readText();
+    } catch {
+      toast('Couldn’t read the clipboard here. Paste into the box below instead.', 'info', 6000);
+      openPasteBox();
+      return;
+    }
+    if (!text.trim()) { toast('The clipboard is empty.', 'error'); return; }
+    runImport(text);
+  };
+  $('#paste-import', main).onclick = () => {
+    const text = $('#paste-text', main).value;
+    if (!text.trim()) { toast('Paste your backup data into the box first.', 'error'); return; }
+    runImport(text); // on success render() clears the box
   };
 }
 
